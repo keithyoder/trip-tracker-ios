@@ -1,0 +1,12 @@
+import Foundation
+
+struct Config {
+    struct RabbitMQ {
+        static let host = "your-server.com"
+        static let port = 15672
+        static let username = "your-username"
+        static let password = "your-password"
+        static let vhost = "/"
+        static let queueName = "gps_tracks"
+    }
+}
