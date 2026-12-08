@@ -10,7 +10,7 @@ struct ContentView: View {
     @State private var hasInitializedLocation = false
     @State private var showShareSheet = false
     @State private var gpxFileURL: URL?
-    
+
     init() {
         // Open where the user last was; fall back to a fixed default on the very first launch
         let start = PersistenceManager().loadLastCoordinate()
@@ -20,7 +20,7 @@ struct ContentView: View {
             span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
         ))
     }
-    
+
     var body: some View {
         ZStack {
             // Map View
@@ -30,15 +30,15 @@ struct ContentView: View {
                 userLocation: locationManager.lastLocation
             )
             .edgesIgnoringSafeArea(.all)
-            
+
             // Stats card on top, map controls stacked down the right edge (like Apple Maps)
             VStack(spacing: 12) {
                 StatsView()
                     .glassEffect(.regular, in: .rect(cornerRadius: 24))
-                
+
                 HStack {
                     Spacer()
-                    
+
                     // Vertical stack of map controls; more buttons (e.g. recenter) can go here
                     VStack(spacing: 12) {
                         Button {
@@ -54,16 +54,16 @@ struct ContentView: View {
                         .accessibilityLabel("Settings")
                     }
                 }
-                
+
                 Spacer()
             }
             .padding(.horizontal)
             .padding(.top, 8)
-            
+
             // Control Panel
             VStack {
                 Spacer()
-                
+
                 ControlPanel(
                     showShareSheet: $showShareSheet,
                     gpxFileURL: $gpxFileURL
@@ -85,19 +85,19 @@ struct ContentView: View {
         .onAppear {
             // Request permissions first
             locationManager.requestPermissions()
-            
+
             // Initialize map to current location if available
             if let currentLocation = locationManager.lastLocation {
                 region.center = currentLocation.coordinate
                 hasInitializedLocation = true
                 print("📍 Initialized map to current location: \(currentLocation.coordinate.latitude), \(currentLocation.coordinate.longitude)")
             }
-            
+
             // Steps are held until a name exists, so ask for one on first launch
             if settings.deviceName.isEmpty {
                 showSettings = true
             }
-            
+
             // Auto-start tracking if enabled in settings
             if settings.autoStartTracking && !trackingService.isTracking {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
@@ -126,7 +126,7 @@ struct ControlPanel: View {
     @EnvironmentObject var trackingService: TrackingService
     @Binding var showShareSheet: Bool
     @Binding var gpxFileURL: URL?
-    
+
     var body: some View {
         VStack(spacing: 12) {
             // Queue status message
@@ -146,7 +146,7 @@ struct ControlPanel: View {
                 }
                 .padding(.horizontal)
             }
-            
+
             HStack(spacing: 20) {
                 // Start/Stop Button
                 Button(action: {
@@ -164,7 +164,7 @@ struct ControlPanel: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(trackingService.isTracking ? .red : .green)
-                
+
                 // Share GPX Button
                 Button(action: {
                     shareTrack()
@@ -177,7 +177,7 @@ struct ControlPanel: View {
                 .buttonStyle(.glassProminent)
                 .tint(.blue)
                 .disabled(trackingService.currentTrack.isEmpty)
-                
+
                 // Retry Upload Button (only show if there's a queue)
                 if trackingService.queuedPointsCount > 0 {
                     Button(action: {
@@ -194,7 +194,7 @@ struct ControlPanel: View {
             }
         }
     }
-    
+
     private func shareTrack() {
         // Generate GPX file
         if let url = trackingService.shareCurrentTrackAsGPX() {
@@ -210,7 +210,7 @@ struct ControlPanel: View {
 struct StatsView: View {
     @EnvironmentObject var locationManager: LocationManager
     @EnvironmentObject var trackingService: TrackingService
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -218,14 +218,14 @@ struct StatsView: View {
                     .foregroundColor(.blue)
                 Text(activityText)
                     .font(.headline)
-                
+
                 Spacer()
-                
+
                 // Network status indicator
                 HStack(spacing: 4) {
                     Image(systemName: trackingService.isOnline ? "wifi" : "wifi.slash")
                         .foregroundColor(trackingService.isOnline ? .green : .red)
-                    
+
                     if trackingService.queuedPointsCount > 0 {
                         Text("(\(trackingService.queuedPointsCount))")
                             .font(.caption)
@@ -233,20 +233,20 @@ struct StatsView: View {
                     }
                 }
             }
-            
+
             HStack(spacing: 20) {
                 StatItem(
                     icon: "figure.walk",
                     title: "Distance",
                     value: String(format: "%.2f km", trackingService.totalDistance / 1000)
                 )
-                
+
                 StatItem(
                     icon: "timer",
                     title: "Duration",
                     value: formatDuration(trackingService.duration)
                 )
-                
+
                 StatItem(
                     icon: "speedometer",
                     title: "Speed",
@@ -256,7 +256,7 @@ struct StatsView: View {
         }
         .padding()
     }
-    
+
     var activityIcon: String {
         switch locationManager.currentActivity {
         case .walking: return "figure.walk"
@@ -266,7 +266,7 @@ struct StatsView: View {
         default: return "questionmark.circle"
         }
     }
-    
+
     var activityText: String {
         switch locationManager.currentActivity {
         case .walking: return "Walking"
@@ -276,12 +276,12 @@ struct StatsView: View {
         default: return "Unknown"
         }
     }
-    
+
     func formatDuration(_ seconds: TimeInterval) -> String {
         let hours = Int(seconds) / 3600
         let minutes = (Int(seconds) % 3600) / 60
         let secs = Int(seconds) % 60
-        
+
         if hours > 0 {
             return String(format: "%02d:%02d:%02d", hours, minutes, secs)
         } else {
@@ -294,7 +294,7 @@ struct StatItem: View {
     let icon: String
     let title: String
     let value: String
-    
+
     var body: some View {
         VStack(spacing: 4) {
             Image(systemName: icon)
@@ -312,12 +312,12 @@ struct StatItem: View {
 // UIKit Share Sheet wrapper for SwiftUI
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
-    
+
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
         return controller
     }
-    
+
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {
         // No update needed
     }

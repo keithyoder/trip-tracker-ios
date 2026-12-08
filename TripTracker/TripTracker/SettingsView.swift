@@ -5,7 +5,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) var dismiss
     @State private var nameDraft = AppSettings.shared.deviceName
     @State private var nameError: String?
-    
+
     var body: some View {
         NavigationView {
             Form {
@@ -15,10 +15,10 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onSubmit(saveName)
-                    
+
                     Button("Save Name", action: saveName)
                         .disabled(nameDraft == settings.deviceName)
-                    
+
                     if let nameError {
                         Text(nameError)
                             .font(.caption)
@@ -35,24 +35,24 @@ struct SettingsView: View {
                             .font(.caption)
                     }
                 }
-                
+
                 // MARK: - Activity Tracking Section
                 Section {
                     Toggle("Walking", isOn: $settings.trackWalking)
                         .toggleStyle(SwitchToggleStyle(tint: .blue))
-                    
+
                     Toggle("Running", isOn: $settings.trackRunning)
                         .toggleStyle(SwitchToggleStyle(tint: .blue))
-                    
+
                     Toggle("Cycling", isOn: $settings.trackCycling)
                         .toggleStyle(SwitchToggleStyle(tint: .blue))
-                    
+
                     Toggle("Driving", isOn: $settings.trackAutomotive)
                         .toggleStyle(SwitchToggleStyle(tint: .blue))
-                    
+
                     Toggle("Stationary", isOn: $settings.trackStationary)
                         .toggleStyle(SwitchToggleStyle(tint: .blue))
-                    
+
                     Toggle("Unknown", isOn: $settings.trackUnknown)
                         .toggleStyle(SwitchToggleStyle(tint: .blue))
                 } header: {
@@ -61,7 +61,7 @@ struct SettingsView: View {
                     Text("Select which activity types should be tracked. Disabled activities will not record GPS points.")
                         .font(.caption)
                 }
-                
+
                 // MARK: - Auto Tracking Section
                 Section {
                     Toggle("Automatically Begin Tracking", isOn: $settings.autoStartTracking)
@@ -72,7 +72,7 @@ struct SettingsView: View {
                     Text("When enabled, tracking will start automatically when the app launches.")
                         .font(.caption)
                 }
-                
+
                 // MARK: - Actions Section
                 Section {
                     Button(role: .destructive) {
@@ -86,7 +86,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Actions")
                 }
-                
+
                 // MARK: - Info Section
                 Section {
                     HStack {
@@ -95,7 +95,7 @@ struct SettingsView: View {
                         Text("1.0.0")
                             .foregroundColor(.secondary)
                     }
-                    
+
                     HStack {
                         Text("Queue Status")
                         Spacer()
