@@ -129,7 +129,10 @@ class TrackingService: ObservableObject {
         locationManager.startTracking()
         
         // Subscribe to location updates
+        // dropFirst skips the replayed current value, which may be the pre-tracking
+        // one-shot fix used to center the map rather than a fresh track point.
         locationManager.$lastLocation
+            .dropFirst()
             .compactMap { $0 }
             .sink { [weak self] location in
                 self?.addTrackPoint(location: location)

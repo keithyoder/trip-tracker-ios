@@ -3,9 +3,19 @@ import CoreLocation
 import CoreMotion
 import Combine
 
+extension Notification.Name {
+    /// Posted when a location update arrives while GPS tracking is off (significant-change wake-ups).
+    static let locationWake = Notification.Name("locationWake")
+}
+
 class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
+    /// Created at launch by the AppDelegate so a background relaunch can receive location events.
+    static let shared = LocationManager()
+    
     private let locationManager = CLLocationManager()
+    private var isTracking = false
     private let motionActivityManager = CMMotionActivityManager()
+    private let persistenceManager = PersistenceManager()
     
     @Published var lastLocation: CLLocation?
     @Published var currentActivity: ActivityType = .unknown
@@ -58,10 +68,12 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     
     func startTracking() {
+        isTracking = true
         locationManager.startUpdatingLocation()
     }
     
     func stopTracking() {
+        isTracking = false
         locationManager.stopUpdatingLocation()
     }
     
@@ -70,6 +82,13 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
         lastLocation = location
+        persistenceManager.saveLastCoordinate(location.coordinate)
+        
+        // Not tracking: this is a significant-change wake-up (or the one-shot fix). Let the
+        // step service poll; while tracking, its own 60 s timer already covers this.
+        if !isTracking {
+            NotificationCenter.default.post(name: .locationWake, object: nil)
+        }
         
         // Save valid heading for future use
         if location.course >= 0 {
@@ -83,5 +102,19 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorizationStatus = manager.authorizationStatus
+        
+        // Get a one-shot fix so the map can center on the user before tracking starts
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            manager.requestLocation()
+        default:
+            break
+        }
+        
+        // Low-power wake-ups when you move a few hundred metres, even with tracking off.
+        // Needs "Always" permission and does not show the background location indicator.
+        if manager.authorizationStatus == .authorizedAlways {
+            manager.startMonitoringSignificantLocationChanges()
+        }
     }
 }

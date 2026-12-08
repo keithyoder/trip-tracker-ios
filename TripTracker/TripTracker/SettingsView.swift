@@ -3,10 +3,39 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var settings = AppSettings.shared
     @Environment(\.dismiss) var dismiss
+    @State private var nameDraft = AppSettings.shared.deviceName
+    @State private var nameError: String?
     
     var body: some View {
         NavigationView {
             Form {
+                // MARK: - Name Section
+                Section {
+                    TextField("e.g. keith", text: $nameDraft)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onSubmit(saveName)
+                    
+                    Button("Save Name", action: saveName)
+                        .disabled(nameDraft == settings.deviceName)
+                    
+                    if let nameError {
+                        Text(nameError)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
+                } header: {
+                    Label("Name", systemImage: "person")
+                } footer: {
+                    if settings.deviceName.isEmpty {
+                        Text("Step counts are not sent until a name is set. Use 1-32 letters, digits or hyphens.")
+                            .font(.caption)
+                    } else {
+                        Text("Sent with every step sample as \"\(settings.deviceName)\". Changing it only affects new samples.")
+                            .font(.caption)
+                    }
+                }
+                
                 // MARK: - Activity Tracking Section
                 Section {
                     Toggle("Walking", isOn: $settings.trackWalking)
@@ -87,6 +116,22 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+}
+
+extension SettingsView {
+    private func saveName() {
+        if AppSettings.isReservedName(nameDraft) {
+            nameError = "\"pi\" is reserved for the car's device. Please choose a different name."
+            return
+        }
+        guard let name = AppSettings.normalizeName(nameDraft) else {
+            nameError = "Name must be 1-32 characters: letters, digits and hyphens only (no spaces or other punctuation)."
+            return
+        }
+        nameError = nil
+        nameDraft = name
+        settings.deviceName = name
     }
 }
 
