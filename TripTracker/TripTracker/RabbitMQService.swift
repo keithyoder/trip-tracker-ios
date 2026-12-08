@@ -26,11 +26,10 @@ class RabbitMQService {
     }
 
     func publishTrackPoint(_ point: TrackPoint) async throws {
-        // Create timestamp string
-        let timestamp = ISO8601DateFormatter().string(from: Date())
-
-        // Create mongo_id from timestamp with ios_ prefix
+        // Both come from the fix's capture time, not the upload time, so a late or retried
+        // send keeps the same _id and a buffered fix keeps its original timestamp.
         // Format: ios_2025-11-23T19:30:45Z
+        let timestamp = ISO8601DateFormatter().string(from: point.timestamp)
         let mongoId = "ios_\(timestamp)"
 
         // The server treats any device other than "pi" as a phone, so each phone sends its Name.
