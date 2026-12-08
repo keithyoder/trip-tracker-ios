@@ -12,7 +12,7 @@ class TrackingService: ObservableObject {
     @Published var currentSpeed: Double = 0
     @Published var isOnline = false
     @Published var queuedPointsCount = 0
-    
+
     private var locationManager: LocationManager?
     private var cancellables = Set<AnyCancellable>()
     private var startTime: Date?
@@ -24,18 +24,18 @@ class TrackingService: ObservableObject {
     private var uploadQueue: [TrackPoint] = []
     private var isUploading = false
     private let settings = AppSettings.shared
-    
+
     init() {
         loadUploadQueue()
         setupNetworkMonitoring()
     }
-    
+
     private func setupNetworkMonitoring() {
         networkMonitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
                 let wasOffline = !(self?.isOnline ?? false)
                 self?.isOnline = path.status == .satisfied
-                
+
                 // If we just came online and have queued points, upload them
                 if wasOffline && (self?.isOnline ?? false) {
                     self?.processUploadQueue()
@@ -44,30 +44,30 @@ class TrackingService: ObservableObject {
         }
         networkMonitor.start(queue: monitorQueue)
     }
-    
+
     private func loadUploadQueue() {
         uploadQueue = persistenceManager.loadUploadQueue()
         queuedPointsCount = uploadQueue.count
     }
-    
+
     private func saveUploadQueue() {
         persistenceManager.saveUploadQueue(uploadQueue)
         queuedPointsCount = uploadQueue.count
     }
-    
+
     private func addToUploadQueue(_ point: TrackPoint) {
         uploadQueue.append(point)
         saveUploadQueue()
     }
-    
+
     private func processUploadQueue() {
         guard !isUploading && !uploadQueue.isEmpty && isOnline else { return }
-        
+
         isUploading = true
-        
+
         Task {
             var pointsToRemove: [TrackPoint] = []
-            
+
             for point in uploadQueue {
                 do {
                     try await rabbitmqService.publishTrackPoint(point)
@@ -79,7 +79,7 @@ class TrackingService: ObservableObject {
                     break
                 }
             }
-            
+
             // Remove successfully uploaded points
             await MainActor.run {
                 uploadQueue.removeAll { point in
@@ -87,7 +87,7 @@ class TrackingService: ObservableObject {
                 }
                 saveUploadQueue()
                 isUploading = false
-                
+
                 // If there are still points and we're online, try again
                 if !uploadQueue.isEmpty && isOnline {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -97,14 +97,14 @@ class TrackingService: ObservableObject {
             }
         }
     }
-    
+
     private func uploadPointImmediately(_ point: TrackPoint) {
         guard isOnline else {
             addToUploadQueue(point)
             print("🔴 Offline - queued point for later upload")
             return
         }
-        
+
         Task {
             do {
                 try await rabbitmqService.publishTrackPoint(point)
@@ -117,7 +117,7 @@ class TrackingService: ObservableObject {
             }
         }
     }
-    
+
     func startTracking(locationManager: LocationManager) {
         self.locationManager = locationManager
         isTracking = true
@@ -125,9 +125,9 @@ class TrackingService: ObservableObject {
         totalDistance = 0
         duration = 0
         startTime = Date()
-        
+
         locationManager.startTracking()
-        
+
         // Subscribe to location updates
         // dropFirst skips the replayed current value, which may be the pre-tracking
         // one-shot fix used to center the map rather than a fresh track point.
@@ -138,14 +138,14 @@ class TrackingService: ObservableObject {
                 self?.addTrackPoint(location: location)
             }
             .store(in: &cancellables)
-        
+
         // Start duration timer
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self = self, let startTime = self.startTime else { return }
             self.duration = Date().timeIntervalSince(startTime)
         }
     }
-    
+
     func stopTracking() {
         isTracking = false
         locationManager?.stopTracking()
@@ -153,23 +153,23 @@ class TrackingService: ObservableObject {
         timer = nil
         cancellables.removeAll()
     }
-    
+
     private func addTrackPoint(location: CLLocation) {
         guard isTracking,
               location.horizontalAccuracy >= 0,
               location.horizontalAccuracy <= 50 else { return }
-        
+
         let activity = locationManager?.currentActivity ?? .unknown
-        
+
         // Check if this activity type should be tracked based on settings
         guard settings.shouldTrackActivity(activity) else {
             print("⏭️ Skipping \(activity.rawValue) - disabled in settings")
             return
         }
-        
+
         let lastKnownHeading = locationManager?.lastKnownHeading
         let point = TrackPoint(location: location, activity: activity, lastKnownHeading: lastKnownHeading)
-        
+
         // Calculate distance from last point
         if let lastPoint = currentTrack.last {
             let lastLocation = CLLocation(
@@ -177,41 +177,41 @@ class TrackingService: ObservableObject {
                 longitude: lastPoint.longitude
             )
             let distance = location.distance(from: lastLocation)
-            
+
             // Only add point if moved at least 5 meters
             if distance >= 5 {
                 totalDistance += distance
                 currentSpeed = location.speed >= 0 ? location.speed : 0
                 currentTrack.append(point)
-                
+
                 // Upload point immediately (or queue if offline)
                 uploadPointImmediately(point)
             }
         } else {
             currentTrack.append(point)
-            
+
             // Upload first point
             uploadPointImmediately(point)
         }
     }
-    
+
     /// Share current track as GPX file
     func shareCurrentTrackAsGPX() -> URL? {
         guard !currentTrack.isEmpty else {
             print("⚠️ No track points to share")
             return nil
         }
-        
+
         // Generate track name
         let dateFormatter = DateFormatter()
         dateFormatter.dateStyle = .medium
         dateFormatter.timeStyle = .short
         let trackName = "Track \(dateFormatter.string(from: startTime ?? Date()))"
-        
+
         // Create GPX file
         return GPXGenerator.createGPXFile(from: currentTrack, trackName: trackName)
     }
-    
+
     /// Clear current track after sharing/saving
     func clearCurrentTrack() {
         currentTrack = []
@@ -220,11 +220,11 @@ class TrackingService: ObservableObject {
         startTime = nil
         print("🗑️ Current track cleared")
     }
-    
+
     func retryUploadQueue() {
         processUploadQueue()
     }
-    
+
     deinit {
         networkMonitor.cancel()
     }

@@ -19,7 +19,7 @@ struct TripTrackerApp: App {
     @StateObject private var trackingService = TrackingService()
     @StateObject private var stepService = StepService.shared
     @Environment(\.scenePhase) private var scenePhase
-    
+
     var body: some Scene {
         WindowGroup {
             ContentView()

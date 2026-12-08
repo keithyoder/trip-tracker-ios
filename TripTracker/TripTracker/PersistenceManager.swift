@@ -6,9 +6,9 @@ class PersistenceManager {
     private let lastCoordinateKey = "last_known_coordinate"
     private let stepQueueKey = "step_upload_queue"
     private let stepLastEndKey = "step_last_end"
-    
+
     // Upload Queue Management (for offline points)
-    
+
     func saveUploadQueue(_ points: [TrackPoint]) {
         do {
             let encoder = JSONEncoder()
@@ -20,13 +20,13 @@ class PersistenceManager {
             print("❌ Failed to save upload queue: \(error.localizedDescription)")
         }
     }
-    
+
     func loadUploadQueue() -> [TrackPoint] {
         guard let data = UserDefaults.standard.data(forKey: uploadQueueKey) else {
             print("ℹ️ No upload queue found")
             return []
         }
-        
+
         do {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
@@ -38,7 +38,7 @@ class PersistenceManager {
             return []
         }
     }
-    
+
     func clearUploadQueue() {
         UserDefaults.standard.removeObject(forKey: uploadQueueKey)
         print("🗑️ Upload queue cleared")

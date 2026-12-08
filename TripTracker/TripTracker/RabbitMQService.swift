@@ -8,7 +8,7 @@ class RabbitMQService {
     private let password: String
     private let vhost: String
     private let queueName: String
-    
+
     init(
         host: String = Config.RabbitMQ.host,
         port: Int = Config.RabbitMQ.port,
@@ -24,20 +24,20 @@ class RabbitMQService {
         self.vhost = vhost
         self.queueName = queueName
     }
-    
+
     func publishTrackPoint(_ point: TrackPoint) async throws {
         // Create timestamp string
         let timestamp = ISO8601DateFormatter().string(from: Date())
-        
+
         // Create mongo_id from timestamp with ios_ prefix
         // Format: ios_2025-11-23T19:30:45Z
         let mongoId = "ios_\(timestamp)"
-        
+
         // The server treats any device other than "pi" as a phone, so each phone sends its Name.
         // GPS must never wait for a Name: fall back to "ios" until one is set.
         let name = AppSettings.shared.deviceName
         let device = name.isEmpty ? "ios" : name
-        
+
         // Create document with GPS data
         let document: [String: Any] = [
             "_id": mongoId,
@@ -52,13 +52,13 @@ class RabbitMQService {
             "gps_accuracy": point.accuracy,
             "ios_activity": point.iosActivity
         ]
-        
+
         // Create message with collection wrapper as expected by Ruby consumer
         let message: [String: Any] = [
             "collection": "logs",
             "document": document
         ]
-        
+
         print("📤 Publishing to RabbitMQ:")
         print("   Collection: logs")
         print("   mongo_id: \(mongoId)")
@@ -95,11 +95,11 @@ class RabbitMQService {
 
     private func send(_ message: [String: Any]) async throws {
         let messageData = try JSONSerialization.data(withJSONObject: message)
-        
+
         guard let jsonString = String(data: messageData, encoding: .utf8) else {
             throw RabbitMQError.encodingFailed
         }
-        
+
         // Create the message payload for RabbitMQ HTTP API
         let payload: [String: Any] = [
             "properties": [:],
@@ -107,9 +107,9 @@ class RabbitMQService {
             "payload": jsonString,
             "payload_encoding": "string"
         ]
-        
+
         let payloadData = try JSONSerialization.data(withJSONObject: payload)
-        
+
         // Properly encode vhost for URL
         let encodedVhost: String
         if vhost == "/" {
@@ -117,46 +117,46 @@ class RabbitMQService {
         } else {
             encodedVhost = vhost.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? vhost
         }
-        
+
         // Build the URL for RabbitMQ Management HTTP API
         let urlString = "http://\(host):\(port)/api/exchanges/\(encodedVhost)/amq.default/publish"
-        
+
         print("   Host: \(host):\(port)")
         print("   VHost: \(vhost)")
         print("   Queue: \(queueName)")
         print("   URL: \(urlString)")
-        
+
         guard let url = URL(string: urlString) else {
             throw RabbitMQError.invalidURL
         }
-        
+
         // Create request
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        
+
         // Add basic authentication
         let credentials = "\(username):\(password)"
         if let credentialsData = credentials.data(using: .utf8) {
             let base64Credentials = credentialsData.base64EncodedString()
             request.setValue("Basic \(base64Credentials)", forHTTPHeaderField: "Authorization")
         }
-        
+
         request.httpBody = payloadData
-        
+
         // Send request
         let (data, response) = try await URLSession.shared.data(for: request)
-        
+
         guard let httpResponse = response as? HTTPURLResponse else {
             throw RabbitMQError.invalidResponse
         }
-        
+
         print("   Response: \(httpResponse.statusCode)")
-        
+
         if let responseString = String(data: data, encoding: .utf8) {
             print("   Body: \(responseString)")
         }
-        
+
         guard (200...299).contains(httpResponse.statusCode) else {
             let errorMessage = String(data: data, encoding: .utf8) ?? "Unknown error"
             throw RabbitMQError.serverError(statusCode: httpResponse.statusCode, message: errorMessage)
@@ -170,7 +170,7 @@ enum RabbitMQError: LocalizedError {
     case invalidResponse
     case missingDeviceName
     case serverError(statusCode: Int, message: String)
-    
+
     var errorDescription: String? {
         switch self {
         case .invalidURL:
