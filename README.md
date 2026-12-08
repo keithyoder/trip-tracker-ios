@@ -17,9 +17,9 @@ An iOS application that tracks GPS location, detects activity type (walking, run
 
 ## Requirements
 
-- iOS 16.0+
-- Xcode 15.0+
-- Swift 5.9+
+- iOS 26.1+ (the project's deployment target)
+- Xcode 26+
+- Swift 5 language mode
 - RabbitMQ server with Management plugin enabled
 - Ruby backend consumer (optional, for MongoDB integration)
 
@@ -27,12 +27,12 @@ An iOS application that tracks GPS location, detects activity type (walking, run
 
 ### 1. Clone or Create Project
 
-Create a new Xcode project or use the provided files:
+```bash
+git clone <repo-url>
+open TripTracker/TripTracker.xcodeproj
+```
 
-1. Open Xcode
-2. Create a new iOS App project
-3. Choose SwiftUI for Interface
-4. Copy all `.swift` files into your project
+The project has no third-party dependencies. Background location and motion detection need a physical device.
 
 ### 2. Configure Info.plist
 
@@ -51,17 +51,23 @@ Make sure to customize the permission descriptions to match your use case.
 
 ### 3. Configure RabbitMQ Connection
 
-Create a `Config.swift` file:
+`Config.swift` is gitignored, and the app won't compile without it. Copy the template and fill in your values:
+
+```bash
+cp TripTracker/TripTracker/Config.swift.template TripTracker/TripTracker/Config.swift
+```
+
+It looks like this:
 
 ```swift
-enum Config {
-    enum RabbitMQ {
+struct Config {
+    struct RabbitMQ {
         static let host = "your-server.com"
         static let port = 15672  // Management API port
         static let username = "your-username"
         static let password = "your-password"
         static let vhost = "/"
-        static let queueName = "telemetry_sync"  // Or your queue name
+        static let queueName = "gps_tracks"  // Or your queue name
     }
 }
 ```
@@ -109,7 +115,7 @@ brew services start rabbitmq
 3. **Access management interface**: `http://localhost:15672`
    - Default credentials: `guest/guest`
 
-4. **Create queue**: `telemetry_sync` (or your custom name)
+4. **Create queue**: `gps_tracks` (or whatever `queueName` you set in `Config.swift`)
 
 ### Message Format
 
@@ -178,7 +184,7 @@ The app intelligently handles network connectivity:
 
 1. **Going Offline**: Points are automatically queued locally
 2. **While Offline**: Queue count displayed in UI
-3. **Coming Online**: Automatic upload retry with exponential backoff
+3. **Coming Online**: Automatic upload retry when the connection returns (the queue drains in order and stops at the first failure)
 4. **Manual Retry**: Tap "Retry" button to force upload attempt
 
 ### Saving and Exporting Tracks
@@ -209,13 +215,13 @@ TripTrackerApp.swift          # App entry point with environment setup
 ├── LocationManager.swift     # GPS + Motion tracking with heading retention
 ├── TrackingService.swift     # Orchestrates tracking, queue, and upload logic
 ├── RabbitMQService.swift     # Cloud sync via RabbitMQ Management API
-├── PersistenceManager.swift  # Local storage for tracks and upload queue
+├── PersistenceManager.swift  # Persists the offline upload queue
 ├── AppSettings.swift         # User preferences and activity filtering
 ├── GPXGenerator.swift        # GPX 1.1 file generation
 ├── Models.swift              # TrackPoint and Track data models
 ├── ContentView.swift         # Main UI with map and controls
 ├── MapView.swift             # UIKit wrapper for MKMapView
-└── AppConfiguration.swift    # Environment-specific settings
+└── AppConfiguration.swift    # Currently unused (see Customization)
 ```
 
 ### Data Flow
@@ -245,7 +251,9 @@ RabbitMQ Server → Ruby Consumer → MongoDB
 
 ### GPS Tracking Settings
 
-In `AppConfiguration.swift`:
+> **Note:** `AppConfiguration.swift` is not referenced by any other file, so editing it has no effect yet. The values below are currently hardcoded in `TrackingService.swift` (50 m accuracy limit, 5 m minimum distance) and `LocationManager.swift`. The RabbitMQ settings that are actually used live in `Config.swift`.
+
+Intended settings in `AppConfiguration.swift`:
 
 ```swift
 struct Location {
@@ -302,7 +310,7 @@ struct Upload {
 
 ### Location Data
 
-- **Local Storage**: All tracks stored locally using UserDefaults
+- **Local Storage**: Only the offline upload queue is persisted (UserDefaults); the current track lives in memory
 - **Cloud Sync**: Only uploaded when network available (with user awareness)
 - **Credentials**: Never commit RabbitMQ credentials to version control
 - **Encryption**: Consider implementing encryption for sensitive tracks
@@ -337,7 +345,7 @@ struct Upload {
 2. Ensure Location Services enabled: Settings → Privacy → Location Services
 3. Verify background modes configured in Xcode
 4. Check device GPS signal (go outdoors if indoors)
-5. Review accuracy filtering in `AppConfiguration.swift` (maximumAccuracy)
+5. Review accuracy filtering in `TrackingService.addTrackPoint` (points with accuracy worse than 50 m are dropped)
 
 ### Activity Detection Not Working
 
@@ -396,8 +404,7 @@ struct Upload {
 2. Verify background modes enabled in Xcode capabilities
 3. Check battery settings - Low Power Mode restricts background activity
 4. iOS may pause after extended periods - this is system behavior
-5. Ensure `allowsBackgroundUpdates = true` in configuration
-6. Set `pausesLocationUpdatesAutomatically = false`
+5. Ensure `allowsBackgroundLocationUpdates = true` and `pausesLocationUpdatesAutomatically = false` in `LocationManager.swift`
 
 ### GPX Export Issues
 
