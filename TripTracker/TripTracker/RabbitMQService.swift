@@ -33,11 +33,16 @@ class RabbitMQService {
         // Format: ios_2025-11-23T19:30:45Z
         let mongoId = "ios_\(timestamp)"
         
+        // The server treats any device other than "pi" as a phone, so each phone sends its Name.
+        // GPS must never wait for a Name: fall back to "ios" until one is set.
+        let name = AppSettings.shared.deviceName
+        let device = name.isEmpty ? "ios" : name
+        
         // Create document with GPS data
         let document: [String: Any] = [
             "_id": mongoId,
             "timestamp": timestamp,
-            "device": "ios",
+            "device": device,
             "gps_latitude": point.latitude,
             "gps_longitude": point.longitude,
             "gps_altitude": point.altitude,
@@ -54,18 +59,46 @@ class RabbitMQService {
             "document": document
         ]
         
+        print("📤 Publishing to RabbitMQ:")
+        print("   Collection: logs")
+        print("   mongo_id: \(mongoId)")
+        print("   device: \(device)")
+        try await send(message)
+        print("✅ Track point published successfully to RabbitMQ")
+    }
+
+    func publishStepSample(_ sample: StepSample) async throws {
+        // Never fall back to a default: the sample must already carry its name and id.
+        guard let deviceName = sample.deviceName, let id = sample.id else {
+            throw RabbitMQError.missingDeviceName
+        }
+        let iso = ISO8601DateFormatter()
+        var document: [String: Any] = [
+            "_id": id,
+            "timestamp": iso.string(from: sample.end),
+            "device": deviceName,
+            "start": iso.string(from: sample.start),
+            "end": iso.string(from: sample.end),
+            "steps": sample.steps
+        ]
+        if let distance = sample.distance {
+            document["distance"] = distance
+        }
+        let message: [String: Any] = [
+            "collection": "steps",
+            "document": document
+        ]
+        print("📤 Publishing steps to RabbitMQ: \(sample.steps) steps, \(id) (device: \(deviceName))")
+        try await send(message)
+        print("✅ Step sample published successfully to RabbitMQ")
+    }
+
+    private func send(_ message: [String: Any]) async throws {
         let messageData = try JSONSerialization.data(withJSONObject: message)
         
         guard let jsonString = String(data: messageData, encoding: .utf8) else {
             throw RabbitMQError.encodingFailed
         }
-        
-        print("📤 Publishing to RabbitMQ:")
-        print("   Host: \(host):\(port)")
-        print("   VHost: \(vhost)")
-        print("   Queue: \(queueName)")
-        print("   Collection: logs")
-        print("   mongo_id: \(mongoId)")
         
         // Create the message payload for RabbitMQ HTTP API
         let payload: [String: Any] = [
@@ -88,6 +121,9 @@ class RabbitMQService {
         // Build the URL for RabbitMQ Management HTTP API
         let urlString = "http://\(host):\(port)/api/exchanges/\(encodedVhost)/amq.default/publish"
         
+        print("   Host: \(host):\(port)")
+        print("   VHost: \(vhost)")
+        print("   Queue: \(queueName)")
         print("   URL: \(urlString)")
         
         guard let url = URL(string: urlString) else {
@@ -125,8 +161,6 @@ class RabbitMQService {
             let errorMessage = String(data: data, encoding: .utf8) ?? "Unknown error"
             throw RabbitMQError.serverError(statusCode: httpResponse.statusCode, message: errorMessage)
         }
-        
-        print("✅ Track point published successfully to RabbitMQ")
     }
 }
 
@@ -134,6 +168,7 @@ enum RabbitMQError: LocalizedError {
     case invalidURL
     case encodingFailed
     case invalidResponse
+    case missingDeviceName
     case serverError(statusCode: Int, message: String)
     
     var errorDescription: String? {
@@ -144,6 +179,8 @@ enum RabbitMQError: LocalizedError {
             return "Failed to encode track data"
         case .invalidResponse:
             return "Invalid response from RabbitMQ server"
+        case .missingDeviceName:
+            return "No device name set - step sample not sent"
         case .serverError(let statusCode, let message):
             return "RabbitMQ server error (\(statusCode)): \(message)"
         }

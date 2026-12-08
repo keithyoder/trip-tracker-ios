@@ -34,6 +34,27 @@ class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(autoStartTracking, forKey: "autoStartTracking") }
     }
     
+    // MARK: - Device Name
+    /// Normalised name (lowercase letters, digits, hyphens). Empty until the user sets one.
+    @Published var deviceName: String {
+        didSet { UserDefaults.standard.set(deviceName, forKey: "deviceName") }
+    }
+    
+    /// "pi" is the car's device name; the server would read a phone using it as the car.
+    static func isReservedName(_ name: String) -> Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "pi"
+    }
+    
+    /// Trim, lowercase and validate a name. Returns nil if it is not 1-32 chars of a-z, 0-9, "-".
+    static func normalizeName(_ raw: String) -> String? {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard (1...32).contains(name.count) else { return nil }
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-".unicodeScalars)
+        guard name.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        guard !isReservedName(name) else { return nil }
+        return name
+    }
+    
     private init() {
         // Load saved settings or use defaults
         self.trackWalking = UserDefaults.standard.object(forKey: "trackWalking") as? Bool ?? true
@@ -43,6 +64,8 @@ class AppSettings: ObservableObject {
         self.trackStationary = UserDefaults.standard.object(forKey: "trackStationary") as? Bool ?? false
         self.trackUnknown = UserDefaults.standard.object(forKey: "trackUnknown") as? Bool ?? true
         self.autoStartTracking = UserDefaults.standard.bool(forKey: "autoStartTracking")
+        // Re-normalise on load so a hand-edited or legacy value can never reach the wire invalid.
+        self.deviceName = AppSettings.normalizeName(UserDefaults.standard.string(forKey: "deviceName") ?? "") ?? ""
     }
     
     // MARK: - Helper Methods

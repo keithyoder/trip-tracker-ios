@@ -5,14 +5,21 @@ struct ContentView: View {
     @EnvironmentObject var locationManager: LocationManager
     @EnvironmentObject var trackingService: TrackingService
     @StateObject private var settings = AppSettings.shared
-    @State private var region = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 37.7749, longitude: -122.4194),
-        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-    )
+    @State private var region: MKCoordinateRegion
     @State private var showSettings = false
     @State private var hasInitializedLocation = false
     @State private var showShareSheet = false
     @State private var gpxFileURL: URL?
+    
+    init() {
+        // Open where the user last was; fall back to a fixed default on the very first launch
+        let start = PersistenceManager().loadLastCoordinate()
+            ?? CLLocationCoordinate2D(latitude: 37.7749, longitude: -122.4194)
+        _region = State(initialValue: MKCoordinateRegion(
+            center: start,
+            span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+        ))
+    }
     
     var body: some View {
         ZStack {
@@ -24,38 +31,34 @@ struct ContentView: View {
             )
             .edgesIgnoringSafeArea(.all)
             
-            // Stats Overlay with Settings Button
-            VStack {
-                HStack(alignment: .top, spacing: 0) {
-                    // Stats Panel
-                    StatsView()
-                        .padding()
-                        .background(
-                            RoundedRectangle(cornerRadius: 15)
-                                .fill(Color(.systemBackground).opacity(0.9))
-                                .shadow(radius: 5)
-                        )
+            // Stats card on top, map controls stacked down the right edge (like Apple Maps)
+            VStack(spacing: 12) {
+                StatsView()
+                    .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                
+                HStack {
+                    Spacer()
                     
-                    // Settings Button
-                    Button(action: {
-                        showSettings = true
-                    }) {
-                        Image(systemName: "gear")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 44, height: 44)
-                            .background(
-                                Circle()
-                                    .fill(Color.blue)
-                                    .shadow(color: .black.opacity(0.2), radius: 3, x: 0, y: 2)
-                            )
+                    // Vertical stack of map controls; more buttons (e.g. recenter) can go here
+                    VStack(spacing: 12) {
+                        Button {
+                            showSettings = true
+                        } label: {
+                            Image(systemName: "gearshape.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: 48, height: 48)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .accessibilityLabel("Settings")
                     }
-                    .padding(.top, 8)
                 }
-                .padding([.horizontal, .top])
                 
                 Spacer()
             }
+            .padding(.horizontal)
+            .padding(.top, 8)
             
             // Control Panel
             VStack {
@@ -66,12 +69,9 @@ struct ContentView: View {
                     gpxFileURL: $gpxFileURL
                 )
                 .padding()
-                .background(
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(Color(.systemBackground))
-                        .shadow(radius: 10)
-                )
-                .padding()
+                .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                .padding(.horizontal)
+                .padding(.bottom, 8)
             }
         }
         .sheet(isPresented: $showSettings) {
@@ -91,6 +91,11 @@ struct ContentView: View {
                 region.center = currentLocation.coordinate
                 hasInitializedLocation = true
                 print("📍 Initialized map to current location: \(currentLocation.coordinate.latitude), \(currentLocation.coordinate.longitude)")
+            }
+            
+            // Steps are held until a name exists, so ask for one on first launch
+            if settings.deviceName.isEmpty {
+                showSettings = true
             }
             
             // Auto-start tracking if enabled in settings
@@ -151,33 +156,26 @@ struct ControlPanel: View {
                         trackingService.startTracking(locationManager: locationManager)
                     }
                 }) {
-                    HStack {
-                        Image(systemName: trackingService.isTracking ? "stop.fill" : "play.fill")
-                        Text(trackingService.isTracking ? "Stop" : "Start")
-                    }
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(trackingService.isTracking ? Color.red : Color.green)
-                    .cornerRadius(10)
+                    Label(trackingService.isTracking ? "Stop" : "Start",
+                          systemImage: trackingService.isTracking ? "stop.fill" : "play.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
                 }
+                .buttonStyle(.glassProminent)
+                .tint(trackingService.isTracking ? .red : .green)
                 
                 // Share GPX Button
                 Button(action: {
                     shareTrack()
                 }) {
-                    HStack {
-                        Image(systemName: "square.and.arrow.up")
-                        Text("Share")
-                    }
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.blue)
-                    .cornerRadius(10)
+                    Label("Share", systemImage: "square.and.arrow.up")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
                 }
+                .buttonStyle(.glassProminent)
+                .tint(.blue)
                 .disabled(trackingService.currentTrack.isEmpty)
                 
                 // Retry Upload Button (only show if there's a queue)
@@ -185,17 +183,13 @@ struct ControlPanel: View {
                     Button(action: {
                         trackingService.retryUploadQueue()
                     }) {
-                        HStack {
-                            Image(systemName: "arrow.clockwise")
-                            Text("Retry")
-                        }
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.orange)
-                        .cornerRadius(10)
+                        Label("Retry", systemImage: "arrow.clockwise")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
                     }
+                    .buttonStyle(.glassProminent)
+                    .tint(.orange)
                 }
             }
         }
