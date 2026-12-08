@@ -12,7 +12,8 @@ An iOS application that tracks GPS location, detects activity type (walking, run
 - 🌐 **Smart Upload Management**: Real-time network monitoring with automatic retry logic
 - 📤 **GPX Export**: Export tracks as standard GPX 1.1 files compatible with Strava, Garmin Connect, and other fitness platforms
 - 📊 **Live Statistics**: Real-time display of distance, duration, speed, and current activity
-- 🎨 **Modern UI**: Clean SwiftUI interface with live network status indicators
+- 🎨 **Modern UI**: SwiftUI interface with Liquid Glass styling and live network status indicators
+- 👣 **Automatic Step Tracking**: Step counts sent every 60 seconds, with background wake-ups when tracking is off
 - 🐰 **RabbitMQ Integration**: Cloud-synced GPS data via MongoDB-compatible document format
 
 ## Requirements
@@ -91,6 +92,7 @@ The app uses the following frameworks (already included in iOS):
 - SwiftUI
 - Combine
 - Network (for connectivity monitoring)
+- HealthKit (only used to wake the app for step updates; see Step Tracking)
 
 ## RabbitMQ Setup
 
@@ -127,7 +129,7 @@ GPS points are uploaded in real-time as MongoDB-compatible documents:
   "document": {
     "_id": "ios_2025-11-25T19:30:45Z",
     "timestamp": "2025-11-25T19:30:45Z",
-    "device": "ios",
+    "device": "keith",
     "gps_latitude": 37.7749,
     "gps_longitude": -122.4194,
     "gps_altitude": 50.0,
@@ -145,9 +147,49 @@ GPS points are uploaded in real-time as MongoDB-compatible documents:
 - ISO8601 timestamps
 - Automatic heading retention (uses last known heading when GPS heading unavailable)
 - Activity type detection
-- Device identification
+- Device identification: `device` is the **Name** set in Settings (e.g. `keith`), or `ios` until one is set. GPS never waits for a Name.
+
+### Step Tracking
+
+Steps are recorded automatically, independent of GPS tracking, and sent to the same queue with `"collection": "steps"`:
+
+```json
+{
+  "collection": "steps",
+  "document": {
+    "_id": "ios_keith_steps_2026-12-08T14:03:00Z",
+    "timestamp": "2026-12-08T14:04:00Z",
+    "device": "keith",
+    "start": "2026-12-08T14:03:00Z",
+    "end": "2026-12-08T14:04:00Z",
+    "steps": 87,
+    "distance": 61.2
+  }
+}
+```
+
+- `steps` is the count within `[start, end]`, not a running total. `distance` (metres) is optional.
+- The app polls the pedometer (`CMPedometer`) every 60 seconds and sends the steps since the last recorded interval. Intervals with zero steps are not sent. After the app has been suspended, one sample covers the whole gap (up to about 7 days of history).
+- The Name must be set before any step sample is sent. Samples are held locally until then. Each sample is stamped once with the Name and its `_id`, so a retry sends the identical `_id`. Your server should **upsert on `_id`** and reject samples without `device`. Changing the Name only affects new samples.
+- Name rules: 1-32 characters, letters, digits and hyphens, lowercased. `pi` is reserved for the car's device and is rejected.
+- Samples use their own offline queue and retry on the next poll.
+
+#### Background step updates (tracking off)
+
+With tracking off the app is normally suspended, so two wake-ups trigger a step poll:
+
+- **HealthKit background delivery:** iOS wakes the app about hourly (at best) when new step data is recorded. HealthKit is only a trigger. The steps still come from `CMPedometer`. iOS may hold these wake-ups while the phone is locked.
+- **Significant location change:** iOS wakes the app when you move a few hundred metres. This needs **Always** location permission.
+
+Force-quitting the app prevents all background wake-ups until you open it again. Steps taken while the app wasn't running are still counted by the OS and are sent as one catch-up sample when the app next runs.
+
+Permissions needed: Motion & Fitness, Health (read access to Steps), and Always location. The HealthKit entitlements are in `TripTracker/TripTracker.entitlements`.
 
 ## Usage
+
+### First Launch: Set a Name
+
+Settings opens on first launch. Enter a **Name** (for example `keith`). Each phone needs a different Name, because it is part of the step `_id` and tells the server which phone sent the data.
 
 ### Starting Tracking
 
@@ -479,7 +521,7 @@ for batch in tracks.chunked(into: 10) {
 
 ### HealthKit Integration (Future)
 
-Sync track data with Apple Health:
+HealthKit is currently used only as a wake-up trigger for step updates (see Step Tracking). Syncing track data with Apple Health is not implemented:
 - Distance
 - Active calories
 - Workout sessions
